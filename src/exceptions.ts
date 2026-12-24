@@ -149,3 +149,80 @@ export class CodexExecutionError extends CodexError {
     this.rawResponse = options?.rawResponse;
   }
 }
+
+/**
+ * Raised when the LLM gateway refuses or fails a request.
+ */
+export class GatewayError extends ClaudeError {
+  /** HTTP status, if the request was refused before an answer started. */
+  public readonly statusCode?: number;
+  /** The gateway's own code, such as `requests_per_day` or `model_not_allowed`. */
+  public readonly reason?: string;
+  /** Seconds until the same request can work, if the gateway knows. */
+  public readonly retryAfter?: number;
+  /** The session of an agent run that stopped early. Continue it with `sessionId`. */
+  public readonly sessionId?: string;
+
+  constructor(
+    message: string,
+    details: { statusCode?: number; reason?: string; retryAfter?: number; sessionId?: string } = {},
+    code = 'ERR_GATEWAY',
+  ) {
+    super(message, code);
+    this.name = 'GatewayError';
+    this.statusCode = details.statusCode;
+    this.reason = details.reason;
+    this.retryAfter = details.retryAfter;
+    this.sessionId = details.sessionId;
+  }
+}
+
+type GatewayErrorDetails = ConstructorParameters<typeof GatewayError>[1];
+
+/** Raised when the gateway key is missing, wrong, expired or revoked. */
+export class GatewayAuthError extends GatewayError {
+  constructor(message: string, details?: GatewayErrorDetails) {
+    super(message, details, 'ERR_GATEWAY_AUTH');
+    this.name = 'GatewayAuthError';
+  }
+}
+
+/** Raised when the key is paused, or may not use the model or what an agent run asks for. */
+export class GatewayPermissionError extends GatewayError {
+  constructor(message: string, details?: GatewayErrorDetails) {
+    super(message, details, 'ERR_GATEWAY_PERMISSION');
+    this.name = 'GatewayPermissionError';
+  }
+}
+
+/** Raised when a limit is reached, or the gateway or the session is busy. Try again later. */
+export class GatewayRateLimitError extends GatewayError {
+  constructor(message: string, details?: GatewayErrorDetails) {
+    super(message, details, 'ERR_GATEWAY_RATE_LIMIT');
+    this.name = 'GatewayRateLimitError';
+  }
+}
+
+/** Raised when the answer took longer than `timeoutMs` or than the key allows. */
+export class GatewayTimeoutError extends GatewayError {
+  constructor(message: string, details?: GatewayErrorDetails) {
+    super(message, details, 'ERR_GATEWAY_TIMEOUT');
+    this.name = 'GatewayTimeoutError';
+  }
+}
+
+/** Raised when the gateway cannot be reached or the connection breaks. */
+export class GatewayConnectionError extends GatewayError {
+  constructor(message: string, details?: GatewayErrorDetails) {
+    super(message, details, 'ERR_GATEWAY_CONNECTION');
+    this.name = 'GatewayConnectionError';
+  }
+}
+
+/** Raised when a gateway request is cancelled through `signal`. */
+export class GatewayCancelledError extends GatewayError {
+  constructor(message: string, details?: GatewayErrorDetails) {
+    super(message, details, 'ERR_GATEWAY_CANCELLED');
+    this.name = 'GatewayCancelledError';
+  }
+}

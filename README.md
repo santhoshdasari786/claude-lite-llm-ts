@@ -25,6 +25,7 @@ Includes **`ClaudeSubscriptionProvider`** and **`CodexSubscriptionProvider`** ad
 - 📊 **Session Usage & Rate Limit Monitoring**: Track session token consumption (input, output, cache read/write), estimated cost, and context window headroom (% used) like Codex CLI (`/status`, `/usage`, `/statusline`) and Claude CLI.
 - 🚦 **Wrapper Action Policies & Cooldowns**: Set usage policies (budget limits, request caps, token ceilings) to enforce limits before execution, triggering automatic alerts, compacting, or failovers.
 - 🔒 **Security First**: Automatically masks authentication credentials (`sk-***xxxx`) in logs/statuslines, sanitizes inputs, and resiliently reads persistent CLI stats without leaking secrets.
+- 🚪 **LLM Gateway Calls**: `gatewayCompletion` and `gatewayAgent` send the request to an LLM gateway, so the project needs no CLI or subscription token of its own.
 - 📦 **Dual ESM & CommonJS**: Full TypeScript types, tree-shaking support, and dual module builds.
 
 ---
@@ -44,7 +45,7 @@ bun add @santhoshdasari/claude-lite-llm-ts
 
 ### CLI Prerequisites
 
-Install either or both CLI tools depending on your needs:
+Install either or both CLI tools depending on your needs. A project that only calls an [LLM gateway](#7-call-an-llm-gateway) needs neither.
 
 #### 1. Anthropic Claude Code CLI
 
@@ -292,6 +293,95 @@ if (!check.allowed) {
 - `GET /v1/usage?provider=claude&sessionId=...`: returns full JSON usage and context limit calculations.
 - `GET /v1/status`: returns environment, CLI version, and authentication diagnostics (with masked credentials).
 - `GET /v1/statusline?provider=claude`: returns concise statusline text (or JSON with `Accept: application/json`).
+
+---
+
+### 7. Call an LLM Gateway
+
+An LLM gateway runs Claude and Codex in one place and gives each project its own key and limits. Put its address and the project's key in the project's `.env` file:
+
+```env
+LLM_GATEWAY_BASE_URL=http://localhost:8000/v1
+LLM_GATEWAY_API_KEY=sk-gw-...
+```
+
+```typescript
+import {
+  GatewayRateLimitError,
+  gatewayCompletion,
+  gatewayCompletionStream,
+} from '@santhoshdasari/claude-lite-llm-ts';
+
+const reply = await gatewayCompletion('Summarise this: ...', { model: 'claude-sonnet' });
+console.log(reply.content);
+
+for await (const chunk of gatewayCompletionStream('Write a story', { model: 'claude-sonnet' })) {
+  process.stdout.write(chunk.text);
+}
+
+try {
+  await gatewayCompletion('Hello', { model: 'codex-default', timeoutMs: 60_000 });
+} catch (error) {
+  if (!(error instanceof GatewayRateLimitError)) throw error;
+  console.log(error.reason, '- try again in', error.retryAfter, 'seconds');
+}
+```
+
+Other options are `systemPrompt`, `jsonSchema`, `effort`, `images` and `signal`. `createGatewayClient()` is for several calls with your own settings. Nothing is retried automatically.
+
+Ask about images, or make one if the project may use `codex-image`:
+
+```typescript
+import fs from 'node:fs';
+import { gatewayCompletion, gatewayImage } from '@santhoshdasari/claude-lite-llm-ts';
+
+const reply = await gatewayCompletion('What changed between these two frames?', {
+  model: 'claude-sonnet',
+  images: ['frames/01.png', 'frames/02.png'], // PNG, JPEG, GIF or WebP, in order
+});
+
+const image = await gatewayImage('A lighthouse at dusk, flat colours', { size: '1024x1536' });
+fs.writeFileSync('lighthouse.png', image.data);
+console.log(image.mediaType, image.width, image.height); // the real size may differ from `size`
+```
+
+Making an image takes about half a minute, sometimes several.
+
+An agent can work in one of the gateway's folders, if the project's key allows it:
+
+```typescript
+import { gatewayAgent, gatewayAgentStream } from '@santhoshdasari/claude-lite-llm-ts';
+
+const run = await gatewayAgent('Find why the login test fails and fix it', {
+  model: 'claude-sonnet',
+  folder: 'my-site', // a name from the gateway's configuration, not a path
+  permission: 'edit', // 'read' (the default), 'edit' or 'full'
+});
+console.log(run.content);
+
+// Continue the same conversation, and see each step as it happens.
+for await (const event of gatewayAgentStream('Now add a test for it', {
+  model: 'claude-sonnet',
+  folder: 'my-site',
+  sessionId: run.sessionId,
+})) {
+  if (event.type === 'file_change') console.log('changed:', event.path);
+}
+```
+
+Each event's `type` is `start`, `text`, `thinking`, `command`, `file_change`, `tool`, `denied`, `other` or, last in a stream, `done`. Other options are `settings`, `web`, `mcpServers`, `images` (file names), `extraArgs`, `effort`, `jsonSchema`, `timeoutMs` and `signal`. When a run stops early, the error's `sessionId` lets you continue it.
+
+With the LiteLLM manager:
+
+```typescript
+import { GatewayProvider, litellm } from '@santhoshdasari/claude-lite-llm-ts';
+
+litellm.registerProvider('gateway', new GatewayProvider());
+await litellm.completion({
+  model: 'gateway/claude-sonnet',
+  messages: [{ role: 'user', content: 'Hello' }],
+});
+```
 
 ---
 
