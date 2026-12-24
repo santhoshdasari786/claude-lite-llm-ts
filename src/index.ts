@@ -31,6 +31,35 @@ export {
   CodexExecutionError,
 } from './exceptions.js';
 
+// LLM gateway
+export {
+  GatewayClient,
+  GatewayProvider,
+  createGatewayClient,
+  gatewayAgent,
+  gatewayAgentStream,
+  gatewayCompletion,
+  gatewayCompletionStream,
+  gatewayImage,
+  type AgentEvent,
+  type AgentRun,
+  type GatewayAgentOptions,
+  type GatewayClientOptions,
+  type GatewayCompletionOptions,
+  type GatewayImage,
+  type GatewayImageOptions,
+  type GatewayProviderOptions,
+} from './gateway.js';
+export {
+  GatewayError,
+  GatewayAuthError,
+  GatewayPermissionError,
+  GatewayRateLimitError,
+  GatewayTimeoutError,
+  GatewayConnectionError,
+  GatewayCancelledError,
+} from './exceptions.js';
+
 // LiteLLM & Proxy Server
 export { litellm, LiteLLMManager } from './litellm.js';
 export {
